@@ -26,11 +26,14 @@ extern "C" {
     pub type GenerateOptions;
 }
 
-#[wasm_bindgen(getter_with_clone)]
+#[wasm_bindgen]
 pub struct GenerateResult {
+    #[wasm_bindgen(getter_with_clone)]
     pub typescript: String,
+    #[wasm_bindgen(getter_with_clone)]
     pub zod: String,
     #[wasm_bindgen(js_name = jsonSchema)]
+    #[wasm_bindgen(getter_with_clone)]
     pub json_schema: String,
     /// Number of samples the types were inferred from.
     pub samples: usize,
