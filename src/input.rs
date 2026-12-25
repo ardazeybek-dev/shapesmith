@@ -26,6 +26,8 @@ impl std::error::Error for ParseError {}
 /// (one JSON value per line). With `split_arrays`, a top-level array is
 /// read as a list of samples rather than as a single sample.
 pub fn parse_samples(text: &str, split_arrays: bool) -> Result<Vec<Value>, ParseError> {
+    // Windows tools such as PowerShell's `Out-File -Encoding utf8` start files with a BOM.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     if text.trim().is_empty() {
         return Err(ParseError { message: "input is empty".into(), line: None });
     }
@@ -63,6 +65,12 @@ mod tests {
     #[test]
     fn single_document() {
         assert_eq!(parse_samples(r#"{"a": 1}"#, true).unwrap(), vec![json!({"a": 1})]);
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_skipped() {
+        assert_eq!(parse_samples("\u{feff}{\"a\": 1}", true).unwrap(), vec![json!({"a": 1})]);
+        assert_eq!(parse_samples("\u{feff}{\"a\": 1}\r\n{\"a\": 2}\r\n", true).unwrap().len(), 2);
     }
 
     #[test]
