@@ -176,6 +176,7 @@ dependencies = [
  "indexmap",
  "js-sys",
  "serde_json",
+ "unicode-ident",
  "wasm-bindgen",
 ]
 

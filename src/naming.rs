@@ -7,6 +7,8 @@
 
 use std::collections::HashMap;
 
+use unicode_ident::{is_xid_continue, is_xid_start};
+
 use crate::Options;
 use crate::emit::{StringKind, string_kind};
 use crate::shape::{ObjectShape, Shape};
@@ -22,13 +24,23 @@ pub struct Plan<'a> {
     by_address: HashMap<*const ObjectShape, usize>,
     by_signature: HashMap<String, usize>,
     opts: &'a Options,
+    /// Names only the root may use, so that a nested `order` key does not
+    /// become the `Order` the caller asked for.
+    reserved: [&'a str; 2],
 }
 
 impl<'a> Plan<'a> {
-    pub fn build(root: &'a Shape, root_name: &str, opts: &'a Options) -> Self {
-        let mut plan =
-            Plan { defs: Vec::new(), by_address: HashMap::new(), by_signature: HashMap::new(), opts };
-        plan.visit(root, root_name, "");
+    /// `object_name` names the root's object; it differs from `root_name` when
+    /// the root also needs an alias, as in `type Root = RootObject | null`.
+    pub fn build(root: &'a Shape, root_name: &'a str, object_name: &'a str, opts: &'a Options) -> Self {
+        let mut plan = Plan {
+            defs: Vec::new(),
+            by_address: HashMap::new(),
+            by_signature: HashMap::new(),
+            opts,
+            reserved: [root_name, object_name],
+        };
+        plan.visit(root, object_name, None);
         plan
     }
 
@@ -36,13 +48,13 @@ impl<'a> Plan<'a> {
         &self.defs[self.by_address[&(object as *const ObjectShape)]].name
     }
 
-    fn visit(&mut self, shape: &'a Shape, hint: &str, parent: &str) {
+    fn visit(&mut self, shape: &'a Shape, hint: &str, parent: Option<&str>) {
         if let Some(array) = &shape.array {
-            self.visit(&array.items, &singular(hint), parent);
+            self.visit(&array.items, &singular(hint), Some(parent.unwrap_or("")));
         }
         let Some(object) = &shape.object else { return };
         for (key, field) in &object.fields {
-            self.visit(field, &pascal(key), hint);
+            self.visit(field, &pascal(key), Some(hint));
         }
         let signature = self.object_signature(object);
         let index = match self.by_signature.get(&signature) {
@@ -57,8 +69,10 @@ impl<'a> Plan<'a> {
         self.by_address.insert(object, index);
     }
 
-    fn unique_name(&self, hint: &str, parent: &str) -> String {
-        let taken = |name: &str| self.defs.iter().any(|d| d.name == name);
+    /// `parent` is `None` for the root's own object.
+    fn unique_name(&self, hint: &str, parent: Option<&str>) -> String {
+        let Some(parent) = parent else { return hint.to_owned() };
+        let taken = |name: &str| self.reserved.contains(&name) || self.defs.iter().any(|d| d.name == name);
         if !taken(hint) {
             return hint.to_owned();
         }
@@ -112,7 +126,8 @@ pub fn pascal(key: &str) -> String {
     let mut out = String::new();
     let mut upper_next = true;
     for c in key.chars() {
-        if !c.is_alphanumeric() {
+        // Narrower than `is_alphanumeric`, which also accepts `²` and `½`.
+        if !is_xid_continue(c) || c == '_' {
             upper_next = true;
             continue;
         }
@@ -125,8 +140,8 @@ pub fn pascal(key: &str) -> String {
     }
     match out.chars().next() {
         None => "Type".to_owned(),
-        Some(c) if c.is_ascii_digit() => format!("T{out}"),
-        Some(_) => out,
+        Some(c) if is_xid_start(c) => out,
+        Some(_) => format!("T{out}"),
     }
 }
 
@@ -179,7 +194,7 @@ mod tests {
             "billing": {"street": "a", "city": "b"},
             "shipping": {"street": "c", "city": "d"},
         })]);
-        let plan = Plan::build(&shape, "Order", &opts);
+        let plan = Plan::build(&shape, "Order", "Order", &opts);
         let names: Vec<&str> = plan.defs.iter().map(|d| d.name.as_str()).collect();
         assert_eq!(names, ["Billing", "Order"]);
     }
@@ -191,7 +206,7 @@ mod tests {
             "user": {"meta": {"a": 1}},
             "post": {"meta": {"b": "x"}},
         })]);
-        let plan = Plan::build(&shape, "Root", &opts);
+        let plan = Plan::build(&shape, "Root", "Root", &opts);
         let names: Vec<&str> = plan.defs.iter().map(|d| d.name.as_str()).collect();
         assert_eq!(names, ["Meta", "User", "PostMeta", "Post", "Root"]);
     }

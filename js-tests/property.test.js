@@ -26,7 +26,7 @@ const value = fc.letrec((tie) => ({
     fc.maxSafeNat().map((n) => n * 4), // integers past 2^53
     trickyString,
     fc.array(tie("json"), { maxLength: 4 }),
-    fc.dictionary(fc.oneof(fc.string(), fc.constantFrom("id", "__proto__", "constructor", "a-b")), tie("json"), {
+    fc.dictionary(fc.oneof(fc.string(), fc.string({ unit: "grapheme" }), fc.constantFrom("id", "__proto__", "constructor", "a-b", "root", "root_object", "m²", "½")), tie("json"), {
       maxKeys: 5,
     }),
   ),
