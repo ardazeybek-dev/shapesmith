@@ -153,7 +153,7 @@ fn is_url(b: &[u8]) -> bool {
         Some(i) => (&authority[..i], Some(&authority[i + 1..])),
         None => (authority, None),
     };
-    if port.is_some_and(|p| num(p).is_none_or(|n| n > 65535)) {
+    if port.is_some_and(|p| p.len() > 5 || num(p).is_none_or(|n| n > 65535)) {
         return false;
     }
     let host_ok = host == b"localhost" || is_domain(host);
@@ -229,9 +229,14 @@ mod tests {
         for ok in ["https://example.com", "http://localhost:8080/a/b?q=1#top", "https://x.io/%20a"] {
             assert_eq!(detect(ok), URL, "{ok}");
         }
-        for bad in
-            ["ftp://x.com", "https://", "https://exa mple.com", "https://x.com/a b", "https://x.com/%zz"]
-        {
+        for bad in [
+            "ftp://x.com",
+            "https://",
+            "https://exa mple.com",
+            "https://x.com/a b",
+            "https://x.com/%zz",
+            "http://localhost:4294967376",
+        ] {
             assert_eq!(detect(bad), 0, "{bad}");
         }
     }

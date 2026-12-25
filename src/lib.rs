@@ -70,7 +70,7 @@ pub fn generate_from_values(samples: &[Value], opts: &Options) -> Output {
     // A root that is sometimes not an object keeps `root_name` for the alias.
     let object_name =
         if emit::root_is_plain_object(&root) { root_name.clone() } else { format!("{root_name}Object") };
-    let plan = Plan::build(&root, &object_name, opts);
+    let plan = Plan::build(&root, &root_name, &object_name, opts);
     Output {
         typescript: emit::typescript::render(&root, &root_name, &plan, opts),
         zod: emit::zod::render(&root, &root_name, &plan, opts),
@@ -168,6 +168,36 @@ export interface Customer {
         assert!(
             out.zod.contains("export const RootSchema = z.union([RootObjectSchema, z.string()]).nullable();")
         );
+    }
+
+    #[test]
+    fn a_nested_key_never_takes_the_root_name() {
+        let named = Options { root_name: "order".into(), ..Default::default() };
+        let out = generate(r#"{"order": {"id": 1}, "total": 5}"#, &named).unwrap();
+        assert!(
+            out.typescript.starts_with("export interface Order {\n  order: OrderOrder;"),
+            "{}",
+            out.typescript
+        );
+        assert!(out.zod.contains("export const OrderSchema = z.object({\n  order: OrderOrderSchema,"));
+
+        let text = r#"[{"root": {"a": 1}, "rootObject": {"b": 1}}, null]"#;
+        let ts = generate(text, &Default::default()).unwrap().typescript;
+        let mut names: Vec<&str> =
+            ts.lines().filter_map(|l| l.strip_prefix("export ")?.split(' ').nth(1)).collect();
+        let declared = names.len();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), declared, "a name is declared twice in\n{ts}");
+        assert!(ts.starts_with("export type Root = RootObject | null;"));
+    }
+
+    #[test]
+    fn keys_that_are_not_identifiers_everywhere_are_quoted() {
+        let out = generate(r#"{"m²": {"x": 1}, "½": {"y": 1}, "şehir": "a"}"#, &Default::default()).unwrap();
+        assert!(out.typescript.contains("  \"m²\": M;"), "{}", out.typescript);
+        assert!(out.typescript.contains("  \"½\": Type;"));
+        assert!(out.typescript.contains("  şehir: string;"));
     }
 
     #[test]

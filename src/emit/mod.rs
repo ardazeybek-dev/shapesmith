@@ -5,6 +5,8 @@ pub mod json_schema;
 pub mod typescript;
 pub mod zod;
 
+use unicode_ident::{is_xid_continue, is_xid_start};
+
 use crate::Options;
 use crate::format;
 use crate::shape::{Shape, StringShape};
@@ -48,8 +50,8 @@ pub fn root_is_plain_object(root: &Shape) -> bool {
 
 pub fn is_identifier(key: &str) -> bool {
     let mut chars = key.chars();
-    chars.next().is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$')
-        && chars.all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+    chars.next().is_some_and(|c| is_xid_start(c) || c == '_' || c == '$')
+        && chars.all(|c| is_xid_continue(c) || c == '$')
 }
 
 /// Object key as it must be written in TypeScript / JavaScript source.
